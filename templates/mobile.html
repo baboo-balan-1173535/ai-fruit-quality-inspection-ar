@@ -670,11 +670,10 @@ async function saveScan() {
       if (data.error) {
         setStatus(data.error);
       } else {
-        const dets = data.detections || data.results || [];
-        const anas = data.analysis   || data.analyses || [];
-        renderCards(dets, anas);
-        if (photoMode) { syncOverlay(); drawBoxes(dets); }
-        setStatus(`Saved — ${dets.length} fruit(s) recorded`);
+        // /upload (run_analysis) returns { fruits: [...] } — persist + confirm only.
+        // Deep Scan is what renders result cards; Save Scan just stores + confirms.
+        const n = (data.fruits || []).length;
+        setStatus(`Saved — ${n} fruit(s) recorded`);
       }
     } catch (e) {
       setStatus('Save failed: ' + e.message);
