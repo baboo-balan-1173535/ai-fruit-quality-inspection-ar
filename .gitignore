@@ -92,6 +92,10 @@ DocMindAi Dai/uploads/
 # ---- Sample/test images (downloaded stock photos — copyright) ----
 test_images/
 
+# ---- Server secrets + working docs (NEVER publish) ----
+*password*.txt
+*.pptx
+
 # ---- Misc local-only ----
 .claude/
 linkdein share/

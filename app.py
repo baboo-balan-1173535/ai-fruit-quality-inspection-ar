@@ -508,7 +508,7 @@ def run_analysis(frame, source="camera"):
     cv2.imwrite(img_filename, result_frame)
 
     # Persist to PostgreSQL (strips crop thumbnails — path saved instead)
-    _save_scan_report(img_filename, results, mode="legacy")
+    _save_scan_report(img_filename, results, mode=source)
 
     scan_entry = {
         "id":     scan_id,

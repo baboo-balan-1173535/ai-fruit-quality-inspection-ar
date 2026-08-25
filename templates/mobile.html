@@ -283,6 +283,7 @@ body {
 <div class="controls">
   <button class="btn btn-green"  id="startBtn" onclick="toggleCamera()">Start Camera</button>
   <button class="btn btn-dark"   id="deepBtn"  onclick="deepScan()" disabled>Deep Scan</button>
+  <button class="btn btn-blue"   id="saveBtn"  onclick="saveScan()" disabled>Save Scan</button>
 </div>
 
 <!-- Results -->
@@ -357,6 +358,7 @@ function loadPhoto(file) {
     video.style.display     = 'none';
     document.getElementById('placeholder').style.display = 'none';
     document.getElementById('deepBtn').disabled = false;
+    document.getElementById('saveBtn').disabled = false;
     syncOverlay();
     overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
     setStatus('Photo loaded. Analysing…');
@@ -405,6 +407,7 @@ async function toggleCamera() {
     document.getElementById('placeholder').style.display = 'none';
     document.getElementById('startBtn').textContent  = 'Stop';
     document.getElementById('deepBtn').disabled      = false;
+    document.getElementById('saveBtn').disabled      = false;
     document.getElementById('liveDot').style.display = 'block';
 
     detecting = true;
@@ -427,6 +430,7 @@ function stopCamera() {
   document.getElementById('placeholder').style.display = 'flex';
   document.getElementById('startBtn').textContent      = 'Start Camera';
   document.getElementById('deepBtn').disabled          = true;
+  document.getElementById('saveBtn').disabled          = true;
   document.getElementById('liveDot').style.display     = 'none';
   document.getElementById('liveBar').innerHTML         = '';
   setStatus('Camera stopped.');
@@ -649,6 +653,35 @@ function renderCards(dets, analyses) {
 // ── Status helper ─────────────────────────────────────────
 function setStatus(msg) {
   document.getElementById('statusText').textContent = msg;
+}
+// ── Save scan (full analysis, persisted to database) ─────
+async function saveScan() {
+  if (!stream && !photoMode) return;
+  const btn = document.getElementById('saveBtn');
+  btn.disabled    = true;
+  btn.textContent = '⏳ Saving…';
+  setStatus('Analysing and saving scan record…');
+  captureJpeg(0.88, async (blob) => {
+    try {
+      const form = new FormData();
+      form.append('image', blob, 'frame.jpg');
+      const res  = await fetch('/upload', { method: 'POST', headers: arHeaders(), body: form });
+      const data = await res.json();
+      if (data.error) {
+        setStatus(data.error);
+      } else {
+        const dets = data.detections || data.results || [];
+        const anas = data.analysis   || data.analyses || [];
+        renderCards(dets, anas);
+        if (photoMode) { syncOverlay(); drawBoxes(dets); }
+        setStatus(`Saved — ${dets.length} fruit(s) recorded`);
+      }
+    } catch (e) {
+      setStatus('Save failed: ' + e.message);
+    }
+    btn.disabled    = false;
+    btn.textContent = 'Save Scan';
+  });
 }
 </script>
 </body>
