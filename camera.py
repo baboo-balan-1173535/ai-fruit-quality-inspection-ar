@@ -14,6 +14,7 @@ By default OpenCV on Windows tries MSMF first, which often fails.
 We force DirectShow which is universally compatible.
 """
 import cv2
+import time
 
 
 def get_camera(index=0):
@@ -52,8 +53,14 @@ def get_camera(index=0):
         cap.set(cv2.CAP_PROP_FRAME_WIDTH,  1280)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
 
-        # Discard a few frames — some cameras send garbage on startup
-        for _ in range(5):
+        # Warm up ~1.5s so auto-exposure / auto-gain settle before use.
+        # Discarding just a few frames isn't enough: many webcams open dark
+        # and only brighten after a second or two (worse here because the
+        # resolution was just changed, which re-triggers exposure). Without
+        # this, the very first /analyse often returns "no fruit" until the
+        # sensor settles — the user then re-runs and it works.
+        warmup_until = time.time() + 1.5
+        while time.time() < warmup_until:
             cap.read()
 
         return cap
