@@ -1,0 +1,14 @@
+# Linux server deployment (baboopc).
+# network_mode: host is required — the UDP discovery service on 5006 replies
+# to probes with its own LAN IP. Behind Docker's bridge it would answer with a
+# 172.x container address the AR glasses can't reach.
+
+services:
+  kiwi-flask:
+    build: .
+    container_name: kiwi-flask
+    restart: unless-stopped
+    network_mode: host
+    env_file: .env
+    volumes:
+      - .:/app
