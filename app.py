@@ -324,6 +324,59 @@ def _ensure_live_worker():
         threading.Thread(target=_live_detection_worker, daemon=True).start()
 
 
+# Opening a missing camera makes OpenCV print several error lines. Without a
+# pause the stream retried non-stop and filled the server's disk with logs, so
+# all viewers share one retry timer.
+CAMERA_RETRY_SECONDS = 30
+CAMERA_MAX_BAD_READS = 30
+_camera_retry_at     = 0.0   # time.monotonic() before which we don't reopen
+_camera_bad_reads    = 0
+
+
+def _read_live_frame():
+    """Return a camera frame, or None if the camera is unavailable right now."""
+    global camera, _camera_retry_at, _camera_bad_reads
+    with camera_lock:
+        is_open = camera is not None and camera.isOpened()
+        if not is_open and time.monotonic() < _camera_retry_at:
+            camera = None
+            return None
+        try:
+            ret, frame = get_cam().read()
+            if ret:
+                _camera_bad_reads = 0
+                return frame
+            _camera_bad_reads += 1
+            if _camera_bad_reads < CAMERA_MAX_BAD_READS:
+                return None
+            reason = "camera stopped sending frames"
+        except Exception as e:
+            reason = str(e).splitlines()[0] if str(e) else type(e).__name__
+        if camera is not None:
+            camera.release()
+            camera = None
+        _camera_bad_reads = 0
+        _camera_retry_at  = time.monotonic() + CAMERA_RETRY_SECONDS
+    log(f"📷 No live camera ({reason}) - next try in {CAMERA_RETRY_SECONDS}s")
+    return None
+
+
+def _no_camera_frame():
+    frame = np.full((360, 640, 3), 30, np.uint8)
+    cv2.putText(frame, "No camera connected", (130, 170),
+                cv2.FONT_HERSHEY_SIMPLEX, 1.1, (230, 230, 230), 2, cv2.LINE_AA)
+    cv2.putText(frame, "Use Upload, or the phone scanner", (145, 215),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.65, (170, 170, 170), 1, cv2.LINE_AA)
+    return frame
+
+
+def _mjpeg_part(frame):
+    _, buffer = cv2.imencode('.jpg', frame)
+    return (b'--frame\r\n'
+            b'Content-Type: image/jpeg\r\n\r\n'
+            + buffer.tobytes() + b'\r\n')
+
+
 def generate_frames():
     """
     Continuously reads camera frames, draws the latest cached detections
@@ -332,14 +385,16 @@ def generate_frames():
     global latest_frame, _live_frame, _live_frame_ts
     _ensure_live_worker()
     while True:
-        with camera_lock:
-            try:
-                cap = get_cam()
-                ret, frame = cap.read()
-                if not ret:
-                    continue
-            except Exception:
+        frame = _read_live_frame()
+        if frame is None:
+            if camera is not None:      # open, but this one read failed
+                time.sleep(0.05)
                 continue
+            # No camera: show a message instead of looping silently. Yielding
+            # once a second also lets Flask notice when the viewer has left.
+            yield _mjpeg_part(_no_camera_frame())
+            time.sleep(1)
+            continue
 
         # Hand the worker a COPY of the raw frame (overlays get drawn onto
         # `frame` below — the worker must never see painted boxes), and take
@@ -355,10 +410,7 @@ def generate_frames():
 
         latest_frame = frame.copy()
 
-        _, buffer = cv2.imencode('.jpg', frame)
-        yield (b'--frame\r\n'
-               b'Content-Type: image/jpeg\r\n\r\n'
-               + buffer.tobytes() + b'\r\n')
+        yield _mjpeg_part(frame)
 
 
 def frame_to_base64(frame):

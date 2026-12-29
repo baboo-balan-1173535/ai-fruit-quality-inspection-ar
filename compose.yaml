@@ -12,3 +12,9 @@ services:
     env_file: .env
     volumes:
       - .:/app
+    # Docker keeps container logs forever by default; cap them at 30 MB.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
