@@ -556,7 +556,10 @@ def run_analysis(frame, source="camera"):
 
     os.makedirs("static/results", exist_ok=True)
     scan_id      = len(scan_history) + 1
-    img_filename = "static/results/scan_{:03d}.jpg".format(scan_id)
+    # scan_id restarts at 1 with the app, so it can't name the file: that
+    # overwrote the pictures of scans already saved in the database.
+    img_filename = "static/results/scan_{}_{}.jpg".format(
+        time.strftime("%Y%m%d_%H%M%S"), uuid.uuid4().hex[:8])
     cv2.imwrite(img_filename, result_frame)
 
     # Persist to PostgreSQL (strips crop thumbnails — path saved instead)
